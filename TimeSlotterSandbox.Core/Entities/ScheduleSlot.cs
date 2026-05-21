@@ -5,8 +5,9 @@ namespace TimeslotterSandbox.Core.Entities;
 public class ScheduleSlot
 {
     public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid? FrameworkManagerId { get; set; }
     public List<Guid> GroupIds { get; set; } = [];
-    public string TeacherId { get; set; } = string.Empty;
+    public string? TeacherId { get; set; }
     public string SubjectName { get; set; } = string.Empty;
     public string ResourceType { get; set; } = string.Empty;
     public int SemesterTotalHours { get; set; }
@@ -32,4 +33,5 @@ public class ScheduleSlot
             ? 1.0 / AllowedTimeSlots.Count
             : double.MaxValue;
     public SlotStatus Status { get; set; } = SlotStatus.Placed;
+    public bool IsUnassignedFramework => string.IsNullOrWhiteSpace(TeacherId);
 }

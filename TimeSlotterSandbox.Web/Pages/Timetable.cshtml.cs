@@ -5,9 +5,12 @@ using TimeslotterSandbox.Core.Entities;
 using TimeslotterSandbox.Core.Enums;
 using TimeslotterSandbox.Core.Interfaces;
 using TimeslotterSandbox.Core.Models;
+using TimeslotterSandbox.Core.Scheduling;
+using TimeslotterSandbox.Infrastructure.Services;
+
 namespace TimeSlotterSandbox.Web.Pages;
 
-public class TimetableModel(ScheduleGrid grid, IExecutionLogger logger) : PageModel
+public class TimetableModel(ScheduleGrid grid, ScheduleEngine engine, IExecutionLogger logger) : PageModel
 {
     public const string OverTeacherLimitTooltip = "Увага! Перевищено ліміт робочих годин";
     public const string OverSubjectQuotaTooltip = "Увага! Перевищено встановлену місячну квоту годин для цієї дисципліни";
@@ -40,45 +43,72 @@ public class TimetableModel(ScheduleGrid grid, IExecutionLogger logger) : PageMo
             [Group3SBdSoinf] = "3SBd-SOinf"
         };
 
-    public static readonly IReadOnlyList<TimetableWeekView> Weeks =
-    [
-        new(1, 1, 5),
-        new(2, 6, 10),
-        new(3, 11, 15),
-        new(4, 16, 20)
-    ];
-
     public ScheduleGrid Grid => grid;
     public IReadOnlyList<LogEntry> Logs => logger.GetLogs();
     public PlanningMonthNavModel MonthNavigation { get; private set; } = null!;
+    public IReadOnlyList<TimetableWeekView> VisibleWeeks { get; private set; } = [];
 
-    public void OnGet() => MonthNavigation = IndexModel.BuildMonthNavigation("/Timetable", grid);
+    public void OnGet()
+    {
+        PrepareTimetablePage();
+    }
 
     public IActionResult OnGetNavigateMonth(int direction)
     {
         grid.ShiftPlanningMonth(direction);
-        MonthNavigation = IndexModel.BuildMonthNavigation("/Timetable", grid);
+        PrepareTimetablePage();
         return Page();
     }
+
+    private void PrepareTimetablePage()
+    {
+        EnsureMonthFrameworks();
+        VisibleWeeks = BuildVisibleWeeks(grid.CurrentPlanningMonth);
+        MonthNavigation = IndexModel.BuildMonthNavigation("/Timetable", grid);
+    }
+
+    public static IReadOnlyList<TimetableWeekView> BuildVisibleWeeks(DateOnly planningMonth) =>
+        AcademicCalendar.EnumerateVisibleWeekNumbers(planningMonth)
+            .Select(week => new TimetableWeekView(
+                week,
+                AcademicCalendar.GetWeekStartDay(week),
+                AcademicCalendar.GetWeekEndDay(week)))
+            .ToList();
+
+    private void EnsureMonthFrameworks() => engine.EnsureFrameworkSnapshotsForActiveMonth(grid);
 
     public IReadOnlyList<ScheduleSlot> GetSlotsAt(int day, int pairNumber) =>
         Grid.GetSlotsAt(day, pairNumber).ToList();
 
-    public string GetTeacherName(string teacherId) =>
-        TeacherNames.TryGetValue(teacherId, out var name)
-            ? name
-            : string.IsNullOrWhiteSpace(teacherId) ? "—" : teacherId;
+    public string GetTeacherName(string? teacherId) => GetTeacherDisplayName(teacherId);
+
+    public static string GetTeacherDisplayName(string? teacherId) =>
+        string.IsNullOrWhiteSpace(teacherId)
+            ? "— (каркас)"
+            : TeacherNames.TryGetValue(teacherId, out var name)
+                ? name
+                : teacherId;
 
     public string GetGroupName(Guid groupId) =>
         GroupNames.TryGetValue(groupId, out var name) ? name : groupId.ToString()[..8];
 
+    public bool IsGridDayInBounds(int day) => Grid.IsGridDayInBounds(day);
+
     public string GetDayColumnLabel(int day)
     {
+        var week = AcademicCalendar.GetWeekNumber(day);
+
+        if (!IsGridDayInBounds(day))
+        {
+            var weekday = AcademicCalendar.GetWeekdayForGridDay(day);
+            var weekdayLabel = UkrainianCulture.DateTimeFormat.GetAbbreviatedDayName(weekday);
+            return $"W{week} {weekdayLabel} —";
+        }
+
         var calendarDate = Grid.MapGridDayToCalendarDate(day);
         if (calendarDate is null)
-            return $"D{day}";
+            return $"W{week} D{day}";
 
-        var week = (day - 1) / 5 + 1;
         return $"W{week} {calendarDate.Value.ToString("ddd dd.MM", UkrainianCulture)}";
     }
 
@@ -86,21 +116,24 @@ public class TimetableModel(ScheduleGrid grid, IExecutionLogger logger) : PageMo
     {
         var slots = GetSlotsAt(day, pairNumber);
         if (slots.Count == 0)
-            return string.Empty;
+            return "timetable-cell-empty";
+
+        if (slots.Any(s => s.Status == SlotStatus.UnassignedFramework || s.IsUnassignedFramework))
+            return "cell-framework";
 
         if (slots.Any(s => s.IsOverTeacherLimit))
-            return "bg-danger text-white border border-danger border-3";
+            return "cell-over-limit";
 
         if (slots.Any(s => s.IsOverSubjectQuota))
-            return "border border-warning border-4 bg-warning-subtle";
+            return "cell-over-quota";
 
         if (slots.Count > 1 || slots.Any(s => s.Status == SlotStatus.Conflict))
-            return "table-danger text-white";
+            return "cell-conflict";
 
         if (slots.Any(s => s.Status == SlotStatus.Locked))
-            return "table-warning border border-warning border-3";
+            return "cell-locked";
 
-        return "table-success border border-success border-3";
+        return "cell-placed";
     }
 
     public string? GetCellTitle(int day, int pairNumber)

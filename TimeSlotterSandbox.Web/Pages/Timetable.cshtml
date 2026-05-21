@@ -3,12 +3,13 @@
 @using TimeslotterSandbox.Core.Enums
 @{
     ViewData["Title"] = "Timetable";
+    var firstActiveWeek = Model.VisibleWeeks.FirstOrDefault()?.WeekNumber ?? 1;
 }
 
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
     <div>
-        <h1 class="h2 mb-1">20-Day Academic Timetable</h1>
-        <p class="text-muted mb-0">Перегляд місяця: @Model.Grid.CurrentPlanningMonth.ToString("MMMM yyyy"). 5 periods × 5 робочих днів на тиждень.</p>
+        <h1 class="h2 mb-1">Academic Timetable</h1>
+        <p class="text-muted mb-0">Перегляд місяця: @Model.Grid.CurrentPlanningMonth.ToString("MMMM yyyy"). До 6 тижнів (30 днів сітки Пн–Пт), @Model.VisibleWeeks.Count тиж. у цьому місяці.</p>
     </div>
     <a class="btn btn-primary btn-lg" asp-page="/Index">← Slot Constructor</a>
 </div>
@@ -16,37 +17,37 @@
 <partial name="Shared/_PlanningMonthNav" model="Model.MonthNavigation" />
 
 <ul class="nav nav-tabs mb-3" id="timetableWeekTabs" role="tablist">
-    @foreach (var week in TimetableModel.Weeks)
+    @foreach (var week in Model.VisibleWeeks)
     {
         var tabId = $"week-{week.WeekNumber}-tab";
         var paneId = $"week-{week.WeekNumber}-pane";
         <li class="nav-item" role="presentation">
-            <button class="nav-link @(week.WeekNumber == 1 ? "active" : "")"
+            <button class="nav-link @(week.WeekNumber == firstActiveWeek ? "active" : "")"
                     id="@tabId"
                     data-bs-toggle="tab"
                     data-bs-target="#@paneId"
                     type="button"
                     role="tab"
                     aria-controls="@paneId"
-                    aria-selected="@(week.WeekNumber == 1 ? "true" : "false")">
-                Week @week.WeekNumber (Days @week.StartDay-@week.EndDay)
+                    aria-selected="@(week.WeekNumber == firstActiveWeek ? "true" : "false")">
+                Week @week.WeekNumber (Пн–Пт, дні @week.StartDay–@week.EndDay)
             </button>
         </li>
     }
 </ul>
 
 <div class="tab-content" id="timetableWeekTabContent">
-    @foreach (var week in TimetableModel.Weeks)
+    @foreach (var week in Model.VisibleWeeks)
     {
         var paneId = $"week-{week.WeekNumber}-pane";
-        <div class="tab-pane fade @(week.WeekNumber == 1 ? "show active" : "")"
+        <div class="tab-pane fade @(week.WeekNumber == firstActiveWeek ? "show active" : "")"
              id="@paneId"
              role="tabpanel"
              aria-labelledby="week-@week.WeekNumber-tab"
              tabindex="0">
-            <div class="table-responsive shadow-sm rounded">
+            <div class="table-responsive timetable-wrap">
                 <table class="table table-bordered table-hover align-middle mb-0 timetable-grid">
-                    <thead class="table-light">
+                    <thead>
                         <tr>
                             <th scope="col" class="text-center" style="min-width: 5rem;">Period</th>
                             @for (var day = week.StartDay; day <= week.EndDay; day++)
@@ -59,56 +60,69 @@
                         @for (var period = 1; period <= 5; period++)
                         {
                             <tr>
-                                <th scope="row" class="table-light text-center fw-semibold">@period</th>
+                                <th scope="row" class="text-center fw-semibold">@period</th>
                                 @for (var day = week.StartDay; day <= week.EndDay; day++)
                                 {
-                                    var slots = Model.GetSlotsAt(day, period);
-                                    var cellClass = Model.GetCellCssClass(day, period);
-                                    var cellTitle = Model.GetCellTitle(day, period);
-                                    <td class="@cellClass timetable-cell" title="@cellTitle">
-                                        @if (slots.Count == 0)
-                                        {
-                                            <span class="text-muted small">—</span>
-                                        }
-                                        else
-                                        {
-                                            @for (var i = 0; i < slots.Count; i++)
+                                    @if (!Model.IsGridDayInBounds(day))
+                                    {
+                                        <td class="timetable-cell timetable-cell-out-of-bounds text-center" title="Поза межами місяця">
+                                            <span class="small">—</span>
+                                        </td>
+                                    }
+                                    else
+                                    {
+                                        var slots = Model.GetSlotsAt(day, period);
+                                        var cellClass = Model.GetCellCssClass(day, period);
+                                        var cellTitle = Model.GetCellTitle(day, period);
+                                        <td class="timetable-cell @cellClass" title="@cellTitle">
+                                            @if (slots.Count == 0)
                                             {
-                                                var slot = slots[i];
-                                                <div class="timetable-slot @(i < slots.Count - 1 ? "mb-2 pb-2 border-bottom border-secondary-subtle" : "")">
-                                                    <div class="fw-semibold">@slot.SubjectName</div>
-                                                    <div class="small">@Model.GetTeacherName(slot.TeacherId)</div>
-                                                    @if (slot.GroupIds.Count > 0)
-                                                    {
-                                                        <div class="mt-1 d-flex flex-wrap gap-1">
-                                                            @foreach (var groupId in slot.GroupIds)
-                                                            {
-                                                                <span class="badge rounded-pill @(cellClass.Contains("danger") ? "text-bg-light" : "text-bg-secondary")">
-                                                                    @Model.GetGroupName(groupId)
-                                                                </span>
-                                                            }
-                                                        </div>
-                                                    }
-                                                    @if (slot.IsOverTeacherLimit)
-                                                    {
-                                                        <span class="badge text-bg-light text-danger mt-1">Ліміт годин</span>
-                                                    }
-                                                    @if (slot.IsOverSubjectQuota)
-                                                    {
-                                                        <span class="badge text-bg-warning text-dark mt-1">Квота предмета</span>
-                                                    }
-                                                    @if (slot.Status == SlotStatus.Locked)
-                                                    {
-                                                        <span class="badge text-bg-dark mt-1">Locked</span>
-                                                    }
-                                                    @if (slot.Status == SlotStatus.Conflict)
-                                                    {
-                                                        <span class="badge text-bg-danger mt-1">Conflict</span>
-                                                    }
-                                                </div>
+                                                <span class="small">—</span>
                                             }
-                                        }
-                                    </td>
+                                            else
+                                            {
+                                                @for (var i = 0; i < slots.Count; i++)
+                                                {
+                                                    var slot = slots[i];
+                                                    <div class="timetable-slot @(i < slots.Count - 1 ? "mb-2 pb-2 border-bottom" : "")">
+                                                        <div class="fw-semibold">@slot.SubjectName</div>
+                                                        <div class="small text-muted">@Model.GetTeacherName(slot.TeacherId)</div>
+                                                        @if (slot.GroupIds.Count > 0)
+                                                        {
+                                                            <div class="mt-1 d-flex flex-wrap gap-1">
+                                                                @foreach (var groupId in slot.GroupIds)
+                                                                {
+                                                                    <span class="badge rounded-pill text-bg-secondary">
+                                                                        @Model.GetGroupName(groupId)
+                                                                    </span>
+                                                                }
+                                                            </div>
+                                                        }
+                                                        @if (slot.IsOverTeacherLimit)
+                                                        {
+                                                            <span class="badge text-bg-danger mt-1">Ліміт годин</span>
+                                                        }
+                                                        @if (slot.IsOverSubjectQuota)
+                                                        {
+                                                            <span class="badge text-bg-warning mt-1">Квота предмета</span>
+                                                        }
+                                                        @if (slot.Status == SlotStatus.Locked)
+                                                        {
+                                                            <span class="badge text-bg-dark mt-1">Locked</span>
+                                                        }
+                                                        @if (slot.Status == SlotStatus.UnassignedFramework)
+                                                        {
+                                                            <span class="badge text-bg-secondary mt-1">Каркас</span>
+                                                        }
+                                                        @if (slot.Status == SlotStatus.Conflict)
+                                                        {
+                                                            <span class="badge text-bg-danger mt-1">Conflict</span>
+                                                        }
+                                                    </div>
+                                                }
+                                            }
+                                        </td>
+                                    }
                                 }
                             </tr>
                         }
@@ -118,17 +132,3 @@
         </div>
     }
 </div>
-
-@section Scripts {
-    <style>
-        .timetable-grid .timetable-cell {
-            min-width: 10rem;
-            vertical-align: top;
-        }
-        .timetable-slot:last-child {
-            margin-bottom: 0 !important;
-            padding-bottom: 0 !important;
-            border-bottom: none !important;
-        }
-    </style>
-}

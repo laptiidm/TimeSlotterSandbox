@@ -4,5 +4,6 @@ public enum SlotStatus
 {
     Placed,
     Conflict,
-    Locked
+    Locked,
+    UnassignedFramework
 }

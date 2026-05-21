@@ -17,11 +17,11 @@ public static class SchedulingCalendarMapper
 {
     public const int MaxSemesterMonths = 6;
 
-    public static int? MapDateToGridDay(DateOnly windowStart, DateOnly windowEnd, DateOnly date) =>
-        AcademicCalendar.MapDateToGridDay(windowStart, windowEnd, date);
+    public static int? MapDateToGridDay(DateOnly planningMonth, DateOnly date) =>
+        AcademicCalendar.MapDateToGridDay(planningMonth, date);
 
-    public static DateOnly? MapGridDayToDate(DateOnly windowStart, int gridDay) =>
-        AcademicCalendar.MapGridDayToDate(windowStart, gridDay);
+    public static DateOnly? MapGridDayToDate(DateOnly planningMonth, int gridDay) =>
+        AcademicCalendar.MapGridDayToDate(planningMonth, gridDay);
 
     public static SlotSchedulingPlan BuildPlan(
         ScheduleGrid grid,
@@ -29,29 +29,32 @@ public static class SchedulingCalendarMapper
         DateOnly programEnd,
         int semesterTotalHours)
     {
-        var windowStart = grid.ActiveWindowStart;
-        var windowEnd = grid.ActiveWindowEnd;
         var planningMonth = grid.CurrentPlanningMonth;
+        var firstInBounds = AcademicCalendar.GetFirstInBoundsGridDay(planningMonth);
+        var lastInBounds = AcademicCalendar.GetLastInBoundsGridDay(planningMonth);
 
-        var gridStartDay = 1;
-        var mappedStart = MapDateToGridDay(windowStart, windowEnd, programStart);
-        if (mappedStart is not null)
+        var gridStartDay = ScheduleGrid.ActiveWindowDays + 1;
+        var mappedStart = MapDateToGridDay(planningMonth, programStart);
+        if (mappedStart is not null && AcademicCalendar.IsGridDayInPlanningMonth(planningMonth, mappedStart.Value))
             gridStartDay = mappedStart.Value;
-        else if (programStart < windowStart)
-            gridStartDay = 1;
-        else if (programStart > windowEnd)
+        else if (programStart < planningMonth && firstInBounds is not null)
+            gridStartDay = firstInBounds.Value;
+        else if (programStart > AcademicCalendar.GetLastInMonthWorkingDay(planningMonth))
             gridStartDay = ScheduleGrid.ActiveWindowDays + 1;
 
-        var gridEndDay = ScheduleGrid.ActiveWindowDays;
-        var mappedEnd = MapDateToGridDay(windowStart, windowEnd, programEnd);
-        if (mappedEnd is not null)
+        var gridEndDay = 0;
+        var mappedEnd = MapDateToGridDay(planningMonth, programEnd);
+        if (mappedEnd is not null && AcademicCalendar.IsGridDayInPlanningMonth(planningMonth, mappedEnd.Value))
             gridEndDay = mappedEnd.Value;
-        else if (programEnd < windowStart)
+        else if (programEnd >= planningMonth && lastInBounds is not null)
+            gridEndDay = lastInBounds.Value;
+        else if (programEnd < planningMonth)
             gridEndDay = 0;
-        else if (programEnd > windowEnd)
-            gridEndDay = ScheduleGrid.ActiveWindowDays;
 
-        var overlapsWindow = programEnd >= windowStart && programStart <= windowEnd;
+        var overlapsWindow = programEnd >= planningMonth
+                             && programStart <= AcademicCalendar.GetLastInMonthWorkingDay(planningMonth)
+                             && firstInBounds is not null
+                             && lastInBounds is not null;
         var hasValidWindow = overlapsWindow
                              && gridStartDay <= gridEndDay
                              && gridStartDay >= 1

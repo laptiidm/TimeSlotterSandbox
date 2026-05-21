@@ -1,5 +1,6 @@
 @page
 @model IndexModel
+@using TimeslotterSandbox.Core.Enums
 @{
     ViewData["Title"] = "Slot Constructor";
 }
@@ -7,7 +8,7 @@
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
     <div>
         <h1 class="display-6 mb-1">Конструктор слотів</h1>
-        <p class="text-muted mb-0">Семестрові дати → 20-денна сітка. @Model.GridWindowLabel</p>
+        <p class="text-muted mb-0">Семестрові дати → місячна сітка (до 30 днів / 6 тижнів). @Model.GridWindowLabel</p>
     </div>
     <a class="btn btn-outline-primary btn-lg" asp-page="/Timetable">Переглянути розклад →</a>
 </div>
@@ -26,7 +27,7 @@
         <div class="card shadow-sm">
             <div class="card-header fw-semibold">Новий слот навантаження</div>
             <div class="card-body">
-                <form method="post" asp-page-handler="AddSlot">
+                <form method="post" asp-page-handler="AddSlot" id="add-slot-form">
                     <div class="mb-3">
                         <label asp-for="SubjectName" class="form-label">Назва предмета</label>
                         <input asp-for="SubjectName" class="form-control" placeholder="Напр. Математичний аналіз" required />
@@ -43,14 +44,15 @@
                                class="form-control"
                                id="teacher-limit-input"
                                asp-for="TeacherMonthlyHourLimit"
-                               min="1"
+                               min="0"
                                step="1"
-                               placeholder="Введіть ліміт" />
+                               placeholder="Потрібно при виборі викладача" />
+                        <div class="form-text">Для каркасу без викладача ліміт не потрібен — призначення на кроці 2.</div>
                         <div id="teacher-workload-indicator"
-                             class="mt-2 px-2 py-2 rounded border bg-light d-flex align-items-center gap-2 flex-wrap"
+                             class="mt-2 px-2 py-2 rounded border workload-indicator d-flex align-items-center gap-2 flex-wrap"
                              aria-live="polite">
                             <span class="small text-muted">Завантаженість викладача на місяць:</span>
-                            <span id="teacher-workload-badge" class="badge rounded-pill bg-secondary text-white">
+                            <span id="teacher-workload-badge" class="badge rounded-pill workload-badge-neutral">
                                 <span id="teacher-workload-placed">@Model.SelectedTeacherPlacedHours</span>
                                 /
                                 <span id="teacher-workload-max">@(Model.SelectedTeacherMaxHours?.ToString() ?? "—")</span>
@@ -75,7 +77,7 @@
                     <div class="mb-3">
                         <label asp-for="MaxSubjectMonthlyQuotaHours" class="form-label">Місячна квота на предмет (в годинах)</label>
                         <input asp-for="MaxSubjectMonthlyQuotaHours" type="number" class="form-control" min="1" step="1" placeholder="Необов'язково" />
-                        <div class="form-text">Обмеження годин цієї дисципліни для викладача в активному 20-денному вікні. Залиште порожнім, якщо квота не потрібна.</div>
+                        <div class="form-text">Обмеження годин цієї дисципліни для викладача в активному місячному вікні (до 30 днів сітки). Залиште порожнім, якщо квота не потрібна.</div>
                     </div>
                     <div class="row">
                         <div class="col-md-6 mb-3">
@@ -87,7 +89,7 @@
                             <input asp-for="EndDate" type="date" class="form-control" id="end-date" />
                         </div>
                     </div>
-                    <div class="form-text mb-3">Діапазон до 6 місяців (семестр). Дні 1–20 сітки = @Model.Grid.ActiveWindowStart.ToString("yyyy-MM-dd") … @Model.Grid.ActiveWindowEnd.ToString("yyyy-MM-dd").</div>
+                    <div class="form-text mb-3">Діапазон до 6 місяців (семестр). @Model.GridWindowLabel</div>
                     <button type="submit" class="btn btn-primary w-100 btn-lg">
                         ⚡ Автоматично розподілити навантаження
                     </button>
@@ -111,10 +113,12 @@
                         {
                             var monthPlan = Model.GetMonthPlanForSlot(slot);
                             var placedInView = Model.CountPlacedInViewMonth(slot);
-                            <li class="list-group-item">
+                            var needsAssignment = Model.NeedsTeacherAssignment(slot);
+                            <li class="list-group-item" data-slot-id="@slot.Id">
                                 <div class="fw-semibold">@slot.SubjectName</div>
-                                <small class="text-muted">
-                                    @slot.TeacherId · у @Model.Grid.CurrentPlanningMonth.ToString("MMMM yyyy"): @placedInView/@monthPlan.MonthTargetPairs пар (@monthPlan.MonthTargetHours год)
+                                <small class="text-muted d-block mb-2">
+                                    @(needsAssignment ? "Каркас (без викладача)" : Model.GetTeacherDisplayName(slot.TeacherId))
+                                    · у @Model.Grid.CurrentPlanningMonth.ToString("MMMM yyyy"): @placedInView/@monthPlan.MonthTargetPairs пар (@monthPlan.MonthTargetHours год)
                                     · семестр @slot.SemesterTotalHours год
                                     · @slot.ProgramStartDate.ToString("dd.MM.yy")–@slot.ProgramEndDate.ToString("dd.MM.yy")
                                     @if (monthPlan.MonthTargetPairs == 0)
@@ -127,6 +131,48 @@
                                     }
                                     · @slot.Status
                                 </small>
+                                @if (needsAssignment)
+                                {
+                                    <div class="framework-assign border rounded p-2 theme-panel-inset"
+                                         data-slot-id="@slot.Id"
+                                         data-assess-url="@Url.Page("Index", "AssessCoverage")"
+                                         data-confirm-url="@Url.Page("Index", "ConfirmAssignment")">
+                                        <div class="small fw-semibold mb-2">Крок 2: Покрити викладечем</div>
+                                        <div class="d-flex flex-wrap gap-2 align-items-center">
+                                            <select class="form-select form-select-sm assign-teacher-select" style="max-width: 14rem;">
+                                                <option value="">— викладач —</option>
+                                                @foreach (var t in Model.TeacherOptions.Where(t => !string.IsNullOrEmpty(t.Value)))
+                                                {
+                                                    <option value="@t.Value">@t.Text</option>
+                                                }
+                                            </select>
+                                            <input type="number"
+                                                   class="form-control form-control-sm assign-limit-input"
+                                                   min="1"
+                                                   step="1"
+                                                   value="80"
+                                                   style="max-width: 5rem;"
+                                                   title="Ліміт годин" />
+                                            <span class="badge rounded-pill workload-badge-neutral coverage-preview-badge d-none">
+                                                Прогноз: <span class="coverage-placed">0</span>/<span class="coverage-max">80</span> год
+                                            </span>
+                                        </div>
+                                        <div class="mt-2 d-flex flex-wrap gap-2">
+                                            <button type="button" class="btn btn-sm btn-outline-primary btn-assess-coverage">
+                                                Перевірити навантаження
+                                            </button>
+                                            <form method="post" asp-page-handler="ConfirmAssignment" class="d-inline confirm-assignment-form">
+                                                <input type="hidden" name="slotId" value="@slot.Id" />
+                                                <input type="hidden" name="teacherId" class="confirm-teacher-id" value="" />
+                                                <input type="hidden" name="dispatcherLimit" class="confirm-dispatcher-limit" value="80" />
+                                                <button type="submit" class="btn btn-sm btn-success btn-confirm-assignment" disabled>
+                                                    Підтвердити фіксацію
+                                                </button>
+                                            </form>
+                                            <a class="btn btn-sm btn-outline-secondary" asp-page="/Timetable">Розклад →</a>
+                                        </div>
+                                    </div>
+                                }
                             </li>
                         }
                     </ul>
@@ -200,8 +246,35 @@
                 return null;
             }
 
+            const badgeToneClasses = ['workload-badge-neutral', 'workload-badge-ok', 'workload-badge-warn', 'workload-badge-danger'];
+
+            function applyBadgeColors(badge, placed, max) {
+                badge.classList.remove(...badgeToneClasses);
+                if (max == null || max <= 0) {
+                    badge.classList.add('workload-badge-neutral');
+                    return;
+                }
+                const ratio = placed / max;
+                if (ratio >= 1) {
+                    badge.classList.add('workload-badge-danger');
+                } else if (ratio >= 0.8) {
+                    badge.classList.add('workload-badge-warn');
+                } else {
+                    badge.classList.add('workload-badge-ok');
+                }
+            }
+
             function updateWorkloadDisplay() {
                 const teacherId = select.value;
+                if (!teacherId) {
+                    placedEl.textContent = '—';
+                    maxEl.textContent = '—';
+                    badgeEl.classList.remove(...badgeToneClasses);
+                    badgeEl.classList.add('workload-badge-neutral');
+                    limitInput.removeAttribute('required');
+                    return;
+                }
+                limitInput.setAttribute('required', 'required');
                 const key = normalizeKey(teacherId);
                 const entry = workloads[key] || { placed: 0 };
                 const placed = entry.placed ?? 0;
@@ -209,22 +282,70 @@
 
                 placedEl.textContent = placed;
                 maxEl.textContent = max == null ? '—' : max;
-
-                badgeEl.classList.remove('bg-success', 'bg-warning', 'bg-danger', 'bg-secondary', 'text-white', 'text-dark');
-                if (max == null || max <= 0) {
-                    badgeEl.classList.add('bg-secondary', 'text-white');
-                    return;
-                }
-
-                const ratio = placed / max;
-                if (ratio >= 1) {
-                    badgeEl.classList.add('bg-danger', 'text-white');
-                } else if (ratio >= 0.8) {
-                    badgeEl.classList.add('bg-warning', 'text-dark');
-                } else {
-                    badgeEl.classList.add('bg-success', 'text-white');
-                }
+                applyBadgeColors(badgeEl, placed, max);
             }
+
+            function getAntiForgeryToken() {
+                return document.querySelector('input[name="__RequestVerificationToken"]')?.value ?? '';
+            }
+
+            document.querySelectorAll('.framework-assign').forEach(panel => {
+                const slotId = panel.dataset.slotId;
+                const assessUrl = panel.dataset.assessUrl;
+                const teacherSelect = panel.querySelector('.assign-teacher-select');
+                const limitInputAssign = panel.querySelector('.assign-limit-input');
+                const previewBadge = panel.querySelector('.coverage-preview-badge');
+                const previewPlaced = panel.querySelector('.coverage-placed');
+                const previewMax = panel.querySelector('.coverage-max');
+                const confirmForm = panel.querySelector('.confirm-assignment-form');
+                const confirmTeacher = panel.querySelector('.confirm-teacher-id');
+                const confirmLimit = panel.querySelector('.confirm-dispatcher-limit');
+                const confirmBtn = panel.querySelector('.btn-confirm-assignment');
+                const assessBtn = panel.querySelector('.btn-assess-coverage');
+
+                function syncConfirmFields() {
+                    confirmTeacher.value = teacherSelect.value;
+                    confirmLimit.value = limitInputAssign.value || '80';
+                }
+
+                async function runAssessment() {
+                    syncConfirmFields();
+                    const teacherId = teacherSelect.value;
+                    const limit = parseInt(limitInputAssign.value, 10) || 80;
+                    if (!teacherId) {
+                        previewBadge.classList.add('d-none');
+                        confirmBtn.disabled = true;
+                        return;
+                    }
+
+                    const params = new URLSearchParams({
+                        slotId,
+                        teacherId,
+                        dispatcherLimit: String(limit)
+                    });
+
+                    const response = await fetch(assessUrl, {
+                        method: 'POST',
+                        headers: {
+                            'RequestVerificationToken': getAntiForgeryToken(),
+                            'Content-Type': 'application/x-www-form-urlencoded'
+                        },
+                        body: params.toString()
+                    });
+
+                    if (!response.ok) return;
+                    const data = await response.json();
+                    previewBadge.classList.remove('d-none');
+                    previewPlaced.textContent = data.projectedTotalHours;
+                    previewMax.textContent = data.dispatcherLimit;
+                    applyBadgeColors(previewBadge, data.projectedTotalHours, data.dispatcherLimit);
+                    confirmBtn.disabled = false;
+                }
+
+                teacherSelect.addEventListener('change', runAssessment);
+                limitInputAssign.addEventListener('input', runAssessment);
+                assessBtn.addEventListener('click', runAssessment);
+            });
 
             if (startDate && endDate) {
                 startDate.addEventListener('change', () => {

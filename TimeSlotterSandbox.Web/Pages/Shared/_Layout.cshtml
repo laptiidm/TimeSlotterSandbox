@@ -1,19 +1,19 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="uk" class="theme-dark">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@ViewData["Title"] - TimeSlotterSandbox.Web</title>
+    <title>@ViewData["Title"] - TimeSlotter</title>
     <script type="importmap"></script>
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/TimeSlotterSandbox.Web.styles.css" asp-append-version="true" />
 </head>
-<body>
+<body class="theme-dark">
     <header>
-        <nav class="navbar navbar-expand-sm navbar-toggleable-sm navbar-light bg-white border-bottom box-shadow mb-3">
+        <nav class="navbar navbar-expand-sm navbar-toggleable-sm navbar-app border-bottom mb-3">
             <div class="container">
-                <a class="navbar-brand" asp-area="" asp-page="/Index">TimeSlotterSandbox.Web</a>
+                <a class="navbar-brand fw-semibold" asp-area="" asp-page="/Index">TimeSlotter</a>
                 <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse" aria-controls="navbarSupportedContent"
                         aria-expanded="false" aria-label="Toggle navigation">
                     <span class="navbar-toggler-icon"></span>
@@ -21,13 +21,13 @@
                 <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
                     <ul class="navbar-nav flex-grow-1">
                         <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-page="/Index">Constructor</a>
+                            <a class="nav-link" asp-area="" asp-page="/Index">Constructor</a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-page="/Timetable">Timetable</a>
+                            <a class="nav-link" asp-area="" asp-page="/Timetable">Timetable</a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-page="/Privacy">Privacy</a>
+                            <a class="nav-link" asp-area="" asp-page="/Privacy">Privacy</a>
                         </li>
                     </ul>
                 </div>
@@ -40,9 +40,9 @@
         </main>
     </div>
 
-    <footer class="border-top footer text-muted">
+    <footer class="footer footer-app py-3 mt-4">
         <div class="container">
-            &copy; 2026 - TimeSlotterSandbox.Web - <a asp-area="" asp-page="/Privacy">Privacy</a>
+            &copy; 2026 - TimeSlotterSandbox - <a asp-area="" asp-page="/Privacy">Privacy</a>
         </div>
     </footer>
 

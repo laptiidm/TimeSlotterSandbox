@@ -10,7 +10,7 @@ public class ScheduleGrid
     public Dictionary<string, int> TeacherMonthlyHourLimits { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     public DateOnly CurrentPlanningMonth { get; private set; } =
-        new(DateOnly.FromDateTime(DateTime.Today).Year, DateOnly.FromDateTime(DateTime.Today).Month, 1);
+        AcademicCalendar.NormalizePlanningMonth(DateOnly.FromDateTime(DateTime.Today));
 
     public DateOnly ActiveWindowStart { get; private set; } = DateOnly.FromDateTime(DateTime.Today);
 
@@ -39,22 +39,28 @@ public class ScheduleGrid
     }
 
     public int? MapCalendarDateToGridDay(DateOnly date) =>
-        AcademicCalendar.MapDateToGridDay(ActiveWindowStart, ActiveWindowEnd, date);
+        AcademicCalendar.MapDateToGridDay(CurrentPlanningMonth, date);
 
     public DateOnly? MapGridDayToCalendarDate(int gridDay) =>
-        AcademicCalendar.MapGridDayToDate(ActiveWindowStart, gridDay);
+        AcademicCalendar.MapGridDayToDate(CurrentPlanningMonth, gridDay);
+
+    public bool IsGridDayInBounds(int gridDay) =>
+        AcademicCalendar.IsGridDayInPlanningMonth(CurrentPlanningMonth, gridDay);
 
     public void SetPlanningMonth(DateOnly month)
     {
-        CurrentPlanningMonth = new DateOnly(month.Year, month.Month, 1);
-        ActiveWindowStart = AcademicCalendar.GetFirstWorkingDayOfMonth(CurrentPlanningMonth);
-        ActiveWindowEnd = AcademicCalendar.GetActiveWindowEnd(ActiveWindowStart);
+        CurrentPlanningMonth = AcademicCalendar.NormalizePlanningMonth(month);
+        ActiveWindowStart = AcademicCalendar.GetGridWindowStart(CurrentPlanningMonth);
+        ActiveWindowEnd = AcademicCalendar.GetGridWindowEnd(CurrentPlanningMonth);
     }
 
     public void ShiftPlanningMonth(int deltaMonths) => SetPlanningMonth(CurrentPlanningMonth.AddMonths(deltaMonths));
 
-    public bool IsDateInActiveWindow(DateOnly date) =>
-        date >= ActiveWindowStart && date <= ActiveWindowEnd && AcademicCalendar.IsWorkingDay(date);
+    public bool IsDateInActiveWindow(DateOnly date)
+    {
+        var gridDay = MapCalendarDateToGridDay(date);
+        return gridDay is not null && IsGridDayInBounds(gridDay.Value);
+    }
 
     public int GetTeacherMonthlyHourLimit(string teacherId) =>
         TeacherMonthlyHourLimits.TryGetValue(teacherId, out var limit) ? limit : 0;
