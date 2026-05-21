@@ -1,0 +1,18 @@
+@model TimeSlotterSandbox.Web.Pages.PlanningMonthNavModel
+
+<div class="d-flex align-items-center justify-content-center gap-3 mb-3 p-2 border rounded bg-light">
+    <a asp-page="@Model.PageName"
+       asp-page-handler="NavigateMonth"
+       asp-route-direction="-1"
+       class="btn btn-outline-secondary"
+       title="Попередній місяць">←</a>
+    <div class="text-center">
+        <div class="fw-semibold">@Model.MonthTitle</div>
+        <small class="text-muted">@Model.WindowRangeLabel</small>
+    </div>
+    <a asp-page="@Model.PageName"
+       asp-page-handler="NavigateMonth"
+       asp-route-direction="1"
+       class="btn btn-outline-secondary"
+       title="Наступний місяць">→</a>
+</div>

@@ -1,10 +1,245 @@
-﻿@page
+@page
 @model IndexModel
 @{
-    ViewData["Title"] = "Home page";
+    ViewData["Title"] = "Slot Constructor";
 }
 
-<div class="text-center">
-    <h1 class="display-4">Welcome</h1>
-    <p>Learn about <a href="https://learn.microsoft.com/aspnet/core">building Web apps with ASP.NET Core</a>.</p>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h1 class="display-6 mb-1">Конструктор слотів</h1>
+        <p class="text-muted mb-0">Семестрові дати → 20-денна сітка. @Model.GridWindowLabel</p>
+    </div>
+    <a class="btn btn-outline-primary btn-lg" asp-page="/Timetable">Переглянути розклад →</a>
 </div>
+
+@if (!string.IsNullOrEmpty(Model.StatusMessage))
+{
+    <div class="alert @(Model.LastOperationSucceeded ? "alert-success" : "alert-warning")" role="alert">
+        @Model.StatusMessage
+    </div>
+}
+
+<partial name="Shared/_PlanningMonthNav" model="Model.MonthNavigation" />
+
+<div class="row g-4">
+    <div class="col-lg-5">
+        <div class="card shadow-sm">
+            <div class="card-header fw-semibold">Новий слот навантаження</div>
+            <div class="card-body">
+                <form method="post" asp-page-handler="AddSlot">
+                    <div class="mb-3">
+                        <label asp-for="SubjectName" class="form-label">Назва предмета</label>
+                        <input asp-for="SubjectName" class="form-control" placeholder="Напр. Математичний аналіз" required />
+                    </div>
+                    <div class="mb-3">
+                        <label asp-for="TeacherId" class="form-label">Викладач</label>
+                        <select asp-for="TeacherId"
+                                asp-items="Model.TeacherOptions"
+                                class="form-select"
+                                id="teacher-select"
+                                data-workloads="@Model.TeacherWorkloadsJson"></select>
+                        <label for="teacher-limit-input" class="form-label mt-2">Місячний ліміт викладача (в годинах)</label>
+                        <input type="number"
+                               class="form-control"
+                               id="teacher-limit-input"
+                               asp-for="TeacherMonthlyHourLimit"
+                               min="1"
+                               step="1"
+                               placeholder="Введіть ліміт" />
+                        <div id="teacher-workload-indicator"
+                             class="mt-2 px-2 py-2 rounded border bg-light d-flex align-items-center gap-2 flex-wrap"
+                             aria-live="polite">
+                            <span class="small text-muted">Завантаженість викладача на місяць:</span>
+                            <span id="teacher-workload-badge" class="badge rounded-pill bg-secondary text-white">
+                                <span id="teacher-workload-placed">@Model.SelectedTeacherPlacedHours</span>
+                                /
+                                <span id="teacher-workload-max">@(Model.SelectedTeacherMaxHours?.ToString() ?? "—")</span>
+                                год
+                            </span>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label asp-for="SelectedGroupId" class="form-label">Група (поток)</label>
+                        <select asp-for="SelectedGroupId" asp-items="Model.GroupOptions" class="form-select"></select>
+                        <div class="form-text">Для 25Bd-Comp автоматично додається 26Bd-IST (комбінований потік).</div>
+                    </div>
+                    <div class="mb-3">
+                        <label asp-for="ResourceType" class="form-label">Тип заняття</label>
+                        <input asp-for="ResourceType" class="form-control" />
+                    </div>
+                    <div class="mb-3">
+                        <label asp-for="TotalHours" class="form-label">Обсяг програми (в годинах)</label>
+                        <input asp-for="TotalHours" type="number" class="form-control" min="2" step="1" placeholder="Напр. 120" />
+                        <div class="form-text">Семестровий обсяг; для поточного місяця застосовується пропорційне масштабування.</div>
+                    </div>
+                    <div class="mb-3">
+                        <label asp-for="MaxSubjectMonthlyQuotaHours" class="form-label">Місячна квота на предмет (в годинах)</label>
+                        <input asp-for="MaxSubjectMonthlyQuotaHours" type="number" class="form-control" min="1" step="1" placeholder="Необов'язково" />
+                        <div class="form-text">Обмеження годин цієї дисципліни для викладача в активному 20-денному вікні. Залиште порожнім, якщо квота не потрібна.</div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label asp-for="StartDate" class="form-label">Дата початку вичитки</label>
+                            <input asp-for="StartDate" type="date" class="form-control" id="start-date" />
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label asp-for="EndDate" class="form-label">Кінцева дата програми (Дедлайн)</label>
+                            <input asp-for="EndDate" type="date" class="form-control" id="end-date" />
+                        </div>
+                    </div>
+                    <div class="form-text mb-3">Діапазон до 6 місяців (семестр). Дні 1–20 сітки = @Model.Grid.ActiveWindowStart.ToString("yyyy-MM-dd") … @Model.Grid.ActiveWindowEnd.ToString("yyyy-MM-dd").</div>
+                    <button type="submit" class="btn btn-primary w-100 btn-lg">
+                        ⚡ Автоматично розподілити навантаження
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        <div class="card shadow-sm mb-4">
+            <div class="card-header fw-semibold">Слоти в системі (@Model.Grid.Slots.Count)</div>
+            <div class="card-body p-0">
+                @if (Model.Grid.Slots.Count == 0)
+                {
+                    <p class="text-muted p-3 mb-0">Ще немає слотів. Додайте перший предмет зліва.</p>
+                }
+                else
+                {
+                    <ul class="list-group list-group-flush">
+                        @foreach (var slot in Model.GetManagerSlots())
+                        {
+                            var monthPlan = Model.GetMonthPlanForSlot(slot);
+                            var placedInView = Model.CountPlacedInViewMonth(slot);
+                            <li class="list-group-item">
+                                <div class="fw-semibold">@slot.SubjectName</div>
+                                <small class="text-muted">
+                                    @slot.TeacherId · у @Model.Grid.CurrentPlanningMonth.ToString("MMMM yyyy"): @placedInView/@monthPlan.MonthTargetPairs пар (@monthPlan.MonthTargetHours год)
+                                    · семестр @slot.SemesterTotalHours год
+                                    · @slot.ProgramStartDate.ToString("dd.MM.yy")–@slot.ProgramEndDate.ToString("dd.MM.yy")
+                                    @if (monthPlan.MonthTargetPairs == 0)
+                                    {
+                                        <span class="text-warning">· немає годин у цьому місяці</span>
+                                    }
+                                    @if (slot.MaxSubjectMonthlyQuotaHours is not null)
+                                    {
+                                        <span>· квота @slot.MaxSubjectMonthlyQuotaHours год</span>
+                                    }
+                                    · @slot.Status
+                                </small>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        </div>
+
+        <div class="card shadow-sm">
+            <div class="card-header fw-semibold">Журнал виконання</div>
+            <div class="card-body p-0" style="max-height: 20rem; overflow-y: auto;">
+                @if (Model.Logs.Count == 0)
+                {
+                    <p class="text-muted p-3 mb-0">Журнал порожній.</p>
+                }
+                else
+                {
+                    <ul class="list-group list-group-flush small font-monospace">
+                        @foreach (var entry in Model.Logs.AsEnumerable().Reverse())
+                        {
+                            <li class="list-group-item py-2">
+                                <span class="text-muted">@entry.Timestamp.ToLocalTime().ToString("HH:mm:ss")</span>
+                                <span class="badge text-bg-secondary ms-1">@entry.Stage</span>
+                                <div class="mt-1">@entry.Message</div>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            const select = document.getElementById('teacher-select');
+            const limitInput = document.getElementById('teacher-limit-input');
+            const placedEl = document.getElementById('teacher-workload-placed');
+            const maxEl = document.getElementById('teacher-workload-max');
+            const badgeEl = document.getElementById('teacher-workload-badge');
+            const startDate = document.getElementById('start-date');
+            const endDate = document.getElementById('end-date');
+
+            if (!select || !limitInput || !placedEl || !maxEl || !badgeEl) {
+                return;
+            }
+
+            let workloads = {};
+            try {
+                workloads = JSON.parse(select.dataset.workloads || '{}');
+            } catch {
+                workloads = {};
+            }
+
+            function normalizeKey(key) {
+                return Object.keys(workloads).find(k => k.toLowerCase() === key.toLowerCase()) || key;
+            }
+
+            function getDynamicMax(teacherId) {
+                const parsed = parseInt(limitInput.value, 10);
+                if (Number.isFinite(parsed) && parsed > 0) {
+                    return parsed;
+                }
+
+                const key = normalizeKey(teacherId);
+                const entry = workloads[key];
+                if (entry && entry.max != null && entry.max > 0) {
+                    return entry.max;
+                }
+
+                return null;
+            }
+
+            function updateWorkloadDisplay() {
+                const teacherId = select.value;
+                const key = normalizeKey(teacherId);
+                const entry = workloads[key] || { placed: 0 };
+                const placed = entry.placed ?? 0;
+                const max = getDynamicMax(teacherId);
+
+                placedEl.textContent = placed;
+                maxEl.textContent = max == null ? '—' : max;
+
+                badgeEl.classList.remove('bg-success', 'bg-warning', 'bg-danger', 'bg-secondary', 'text-white', 'text-dark');
+                if (max == null || max <= 0) {
+                    badgeEl.classList.add('bg-secondary', 'text-white');
+                    return;
+                }
+
+                const ratio = placed / max;
+                if (ratio >= 1) {
+                    badgeEl.classList.add('bg-danger', 'text-white');
+                } else if (ratio >= 0.8) {
+                    badgeEl.classList.add('bg-warning', 'text-dark');
+                } else {
+                    badgeEl.classList.add('bg-success', 'text-white');
+                }
+            }
+
+            if (startDate && endDate) {
+                startDate.addEventListener('change', () => {
+                    const start = new Date(startDate.value);
+                    const maxEnd = new Date(start);
+                    maxEnd.setMonth(maxEnd.getMonth() + 6);
+                    endDate.min = startDate.value;
+                    endDate.max = maxEnd.toISOString().slice(0, 10);
+                });
+                startDate.dispatchEvent(new Event('change'));
+            }
+
+            select.addEventListener('change', updateWorkloadDisplay);
+            limitInput.addEventListener('input', updateWorkloadDisplay);
+            updateWorkloadDisplay();
+        })();
+    </script>
+}

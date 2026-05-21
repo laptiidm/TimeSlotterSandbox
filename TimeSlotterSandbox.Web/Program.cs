@@ -1,7 +1,14 @@
+using TimeslotterSandbox.Core.Entities;
+using TimeslotterSandbox.Core.Interfaces;
+using TimeslotterSandbox.Infrastructure.Services;
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 builder.Services.AddRazorPages();
+builder.Services.AddSingleton<IExecutionLogger, InMemoryExecutionLogger>();
+builder.Services.AddSingleton<ScheduleGrid>();
+builder.Services.AddScoped<ScheduleEngine>();
 
 var app = builder.Build();
 
